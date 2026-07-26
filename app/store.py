@@ -46,6 +46,9 @@ def init_db() -> None:
             );
             """
         )
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(evidence)").fetchall()}
+        if "file_path" not in columns:
+            db.execute("ALTER TABLE evidence ADD COLUMN file_path TEXT")
 
 
 def _as_case(row: sqlite3.Row) -> DisputeCase:
@@ -60,6 +63,14 @@ def list_cases() -> list[DisputeCase]:
     return [_as_case(row) for row in rows]
 
 
+def list_resolved_cases() -> list[CaseDetail]:
+    """Return completed cases ordered newest decision first."""
+    with _connection() as db:
+        rows = db.execute("SELECT id FROM cases WHERE status = ?", (CaseStatus.RESOLVED.value,)).fetchall()
+    resolved = [case for row in rows if (case := get_case(row["id"])) and case.decision]
+    return sorted(resolved, key=lambda case: case.decision.decided_at, reverse=True)
+
+
 def get_case(case_id: str) -> CaseDetail | None:
     with _connection() as db:
         row = db.execute("SELECT * FROM cases WHERE id = ?", (case_id,)).fetchone()
@@ -72,6 +83,7 @@ def get_case(case_id: str) -> CaseDetail | None:
     for item in evidence_rows:
         payload = dict(item)
         payload["facts"] = json.loads(payload["facts"])
+        payload["file_uploaded"] = bool(payload.pop("file_path", None))
         payload["created_at"] = datetime.fromisoformat(payload["created_at"])
         evidence.append(Evidence(**payload))
     timeline = []
@@ -91,12 +103,18 @@ def create_case(case: DisputeCase) -> None:
         )
 
 
-def add_evidence(case_id: str, source: str, evidence_type: str, filename: str, content: str, facts: dict | None = None) -> Evidence:
-    evidence = Evidence(id=f"EV-{uuid4().hex[:8].upper()}", case_id=case_id, source=source, evidence_type=evidence_type, filename=filename, content=content, facts=facts or {}, created_at=now())
+def add_evidence(case_id: str, source: str, evidence_type: str, filename: str, content: str, facts: dict | None = None, file_path: str | None = None) -> Evidence:
+    evidence = Evidence(id=f"EV-{uuid4().hex[:8].upper()}", case_id=case_id, source=source, evidence_type=evidence_type, filename=filename, content=content, facts=facts or {}, file_uploaded=bool(file_path), created_at=now())
     with _connection() as db:
-        db.execute("INSERT INTO evidence VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (evidence.id, evidence.case_id, evidence.source, evidence.evidence_type, evidence.filename, evidence.content, json.dumps(evidence.facts), evidence.created_at.isoformat()))
+        db.execute("INSERT INTO evidence (id, case_id, source, evidence_type, filename, content, facts, created_at, file_path) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (evidence.id, evidence.case_id, evidence.source, evidence.evidence_type, evidence.filename, evidence.content, json.dumps(evidence.facts), evidence.created_at.isoformat(), file_path))
     add_timeline(case_id, "evidence_added", f"{source} submitted {evidence_type}: {filename}.")
     return evidence
+
+
+def get_evidence_file_path(evidence_id: str) -> str | None:
+    with _connection() as db:
+        row = db.execute("SELECT file_path FROM evidence WHERE id = ?", (evidence_id,)).fetchone()
+    return row["file_path"] if row and row["file_path"] else None
 
 
 def update_evidence_facts(evidence_id: str, facts: dict) -> None:
@@ -117,6 +135,19 @@ def save_decision(case_id: str, decision: Decision) -> None:
     add_timeline(case_id, "decision_issued", f"Recommendation issued: {decision.outcome.value}.")
 
 
+def reopen_case(case_id: str) -> bool:
+    """Return a resolved case to evidence collection while retaining its audit history."""
+    with _connection() as db:
+        row = db.execute("SELECT payload FROM decisions WHERE case_id = ?", (case_id,)).fetchone()
+        if not row:
+            return False
+        previous = Decision(**json.loads(row["payload"]))
+        db.execute("DELETE FROM decisions WHERE case_id = ?", (case_id,))
+        db.execute("UPDATE cases SET status = ? WHERE id = ?", (CaseStatus.EVIDENCE_PENDING.value, case_id))
+    add_timeline(case_id, "case_reopened", f"Case reopened after a previous {previous.outcome.value} recommendation. New evidence can now be submitted.")
+    return True
+
+
 def seed_demo_data() -> None:
     if list_cases():
         return
@@ -135,3 +166,13 @@ def seed_demo_data() -> None:
     add_evidence("DSP-1043", "merchant", "message", "merchant-email.txt", "We have approved your refund of $89.50. It will appear shortly.", {"refund_promised": True, "amount": 89.5})
     add_evidence("DSP-1043", "refund_ledger", "refund_record", "refund-ledger.txt", "No refund record found for the original transaction.", {"refund_found": False})
     add_evidence("DSP-1044", "carrier", "carrier_tracking", "delivery-proof.txt", "Order HB-77 delivered in Dallas, TX. Recipient signature: J. Smith.", {"delivery_proof": True, "delivery_city": "Dallas", "recipient": "J. Smith", "address_match": False})
+
+
+def reset_demo_data() -> None:
+    """Restore the synthetic portfolio to its initial, unevaluated state."""
+    with _connection() as db:
+        db.execute("DELETE FROM decisions")
+        db.execute("DELETE FROM evidence")
+        db.execute("DELETE FROM timeline")
+        db.execute("DELETE FROM cases")
+    seed_demo_data()

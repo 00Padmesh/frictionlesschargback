@@ -23,11 +23,15 @@ Dispute opened
 ## Core capabilities
 
 - **Evidence-first case workspace** - view a dispute, its parties, amount, reason code, evidence, recommendation, and audit trail in one place.
+- **Guided dispute intake** - create a new synthetic case, describe the issue, receive a Mistral reason-code recommendation, and explicitly confirm it before creation.
 - **Mistral-powered evidence extraction** - turns pasted evidence into structured facts such as order ID, amount, tracking status, delivery proof, and refund status.
+- **Source-aware evidence intake** - identify whether evidence came from the Card Member, Merchant, Carrier, Refund Ledger, or Operator and classify its type.
+- **File uploads** - attach TXT, text-based PDF, PNG, JPG, or JPEG evidence files up to 10 MB; original files are retained locally for download.
 - **Deterministic, transparent decisioning** - Python rules recommend a Card Member outcome, Merchant outcome, or Human Review route.
 - **Human-review safeguard** - cases with missing or conflicting evidence are not automatically resolved.
-- **Evidence preview and download** - review the original synthetic evidence content from the dashboard.
+- **Evidence preview and download** - review pasted content and download uploaded originals from the dashboard.
 - **Audit timeline** - records case creation, evidence submission, AI extraction, and decision issuance.
+- **Resolved-case history** - completed cases are shown separately, ordered by most recent decision; they can be reopened when new evidence arrives.
 - **Synthetic demo portfolio** - runs end-to-end without real customer data or external merchant integrations.
 
 ## How it works
@@ -36,7 +40,7 @@ Dispute opened
 
 Maya disputes a $120 SoundStore charge because her headphones never arrived.
 
-1. The case is associated with reason code `4554 - Goods or Services Not Received`.
+1. The card member chooses a plain-language issue category or describes the dispute; ResolveLens recommends a supported reason code that is confirmed before case creation.
 2. The merchant supplies an invoice and carrier tracking record.
 3. ResolveLens sends the evidence text to Mistral.
 4. Mistral extracts facts such as:
@@ -71,10 +75,11 @@ If the merchant instead provides a matching, verified proof of delivery, the pol
 
 ## Where AI is used
 
-Mistral AI is used for **evidence understanding**, not as the sole financial decision-maker.
+Mistral AI is used for **reason-code recommendation and evidence understanding**, not as the sole financial decision-maker.
 
 | Task | Component | Why |
 |---|---|---|
+| Recommend a reason code | `mistral-small-latest` | Suggests one of the four supported codes from a card member description; the user must confirm it. |
 | Read unstructured evidence | `mistral-small-latest` | Extracts facts from messages, invoices, tracking details, and refund statements. |
 | Normalize evidence | Mistral structured JSON output | Converts narrative text into fields the policy engine can evaluate. |
 | Graceful local fallback | Python regex extractor | Keeps the demo working without a key or network connection. |
@@ -134,7 +139,7 @@ amexproject/
 ├── app/
 │   ├── main.py              # FastAPI routes and CORS configuration
 │   ├── schemas.py           # API and domain models
-│   ├── store.py             # SQLite persistence and seeded demo cases
+│   ├── store.py             # SQLite persistence, audit history, and seeded demo cases
 │   ├── extraction.py        # Mistral + local fallback extraction
 │   ├── decision_engine.py   # Explainable policy rules
 │   └── rules.py             # Supported reason-code metadata
@@ -145,6 +150,8 @@ amexproject/
 │   └── test_decision_engine.py
 ├── .env.example
 └── requirements.txt
+
+Runtime-created files are stored under `data/` (SQLite) and `uploads/` (original uploaded evidence). Both are ignored by Git.
 ```
 
 ## Getting started
@@ -203,18 +210,19 @@ Open `http://localhost:5173` in your browser.
 ## Try the demo
 
 1. Open the ResolveLens dashboard.
-2. Select `DSP-1042 - Headphones not received`.
-3. Click **Evaluate case** to see the `4554` recommendation.
-4. Click **+ Add evidence**.
-5. Paste evidence such as:
+2. Click **+ New dispute** to create a case from a natural-language description. Confirm the Mistral reason-code recommendation.
+3. Select `DSP-1042 - Headphones not received` to see a seeded scenario.
+4. Click **+ Add evidence**, select the submitter and evidence type, then either paste text or attach a file.
+5. Use evidence such as:
 
    ```text
    Order ID: SS-8821. Tracking ZX123 confirms the parcel was delivered on July 12 at 2:14 PM. Signed by M. Patel at the card member delivery address.
    ```
 
-6. Click **Extract with Mistral**.
-7. Re-evaluate the case and inspect the updated evidence, recommendation, and audit timeline.
-8. Click an evidence item to preview or download its source content.
+6. Click **Upload & extract** for a file or **Extract with Mistral** for pasted text.
+7. Click **Evaluate case** and inspect the updated evidence, recommendation, and audit timeline.
+8. Click an evidence item to preview pasted content or download its uploaded original.
+9. Open a completed case and click **Reopen case** to return it to active review while preserving its history.
 
 ## API endpoints
 
@@ -222,11 +230,17 @@ Open `http://localhost:5173` in your browser.
 |---|---|---|
 | `GET` | `/health` | API health status |
 | `GET` | `/reason-codes` | Supported dispute reason codes |
+| `POST` | `/reason-codes/suggest` | Recommend a supported reason code from a case description |
 | `GET` | `/cases` | Synthetic case queue |
+| `POST` | `/cases` | Create a new synthetic dispute after reason-code confirmation |
+| `GET` | `/cases/resolved` | Resolved cases, ordered by most recent decision |
 | `GET` | `/cases/{case_id}` | Full case, evidence, decision, and timeline |
 | `POST` | `/cases/{case_id}/evidence` | Add evidence without AI extraction |
 | `POST` | `/cases/{case_id}/evidence/extract` | Add evidence and extract structured facts with Mistral |
+| `POST` | `/cases/{case_id}/evidence/upload` | Upload file evidence, retain original, and extract available text |
 | `POST` | `/cases/{case_id}/evaluate` | Run policy evaluation and save the recommendation |
+| `POST` | `/cases/{case_id}/reopen` | Reopen a resolved case for new evidence |
+| `GET` | `/evidence/{evidence_id}/download` | Download an original uploaded evidence file |
 
 ## Testing
 
@@ -245,15 +259,14 @@ The included test suite verifies:
 
 ## Current MVP scope
 
-- Evidence is represented as synthetic text records, not real customer documents.
-- Seeded cases already have a reason code assigned.
+- Seeded cases already have a reason code assigned to simulate disputes already in the chargeback process; newly created cases use a Mistral recommendation that must be confirmed.
+- TXT and text-based PDFs are extracted before Mistral processing. Images are stored and downloadable, but image OCR is not yet enabled.
 - The local fallback extractor handles a small number of common patterns when Mistral is unavailable.
 - Decisions are recommendations, not real chargeback actions.
 
 ## Future improvements
 
-- PDF/image upload and OCR workflow
-- Guided card-member intake that suggests and validates a reason code
+- Image/scanned-PDF OCR workflow
 - Merchant API adapters for order, delivery, and refund systems
 - Policy versioning by market and card program
 - Role-based access control and encrypted evidence storage

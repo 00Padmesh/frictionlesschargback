@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 
 from app.decision_engine import evaluate
+from app.extraction import _fallback_reason_code
 from app.schemas import CaseDetail, CaseStatus, Evidence
 
 
@@ -31,3 +32,8 @@ def test_conflicting_delivery_routes_to_review():
 def test_promised_but_missing_refund_recommends_card_member():
     decision = evaluate(make_case("4513", {"refund_promised": True, "refund_found": False}))
     assert decision.outcome.value == "card_member"
+
+
+def test_reason_code_fallback_recommends_credit_not_presented():
+    suggestion = _fallback_reason_code("The merchant promised a refund but I have not received the credit.")
+    assert suggestion["reason_code"] == "4513"

@@ -25,6 +25,28 @@ class ReasonCode(BaseModel):
     description: str
 
 
+class ReasonCodeSuggestionRequest(BaseModel):
+    description: str = Field(min_length=8, max_length=2000)
+
+
+class ReasonCodeSuggestion(BaseModel):
+    reason_code: str
+    title: str
+    confidence: int = Field(ge=0, le=100)
+    rationale: str
+    source: str
+
+
+class CaseCreate(BaseModel):
+    title: str = Field(min_length=4, max_length=120)
+    card_member_name: str = Field(default="Padmesh Shukla", min_length=2, max_length=80)
+    merchant_name: str = Field(min_length=2, max_length=120)
+    amount: float = Field(gt=0, le=1000000)
+    transaction_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    description: str = Field(min_length=8, max_length=2000)
+    reason_code: str
+
+
 class EvidenceCreate(BaseModel):
     source: str = Field(description="card_member, merchant, transaction_system, carrier, or refund_ledger")
     evidence_type: str = Field(description="invoice, carrier_tracking, refund_record, statement, photo, or message")
@@ -40,6 +62,7 @@ class Evidence(BaseModel):
     filename: str
     content: str
     facts: dict[str, Any] = Field(default_factory=dict)
+    file_uploaded: bool = False
     created_at: datetime
 
 
@@ -79,4 +102,3 @@ class CaseDetail(DisputeCase):
     evidence: list[Evidence] = Field(default_factory=list)
     decision: Decision | None = None
     timeline: list[TimelineEvent] = Field(default_factory=list)
-
