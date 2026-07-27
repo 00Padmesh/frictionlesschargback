@@ -160,10 +160,10 @@ def seed_demo_data() -> None:
     for case in demo_cases:
         create_case(case)
         add_timeline(case.id, "case_opened", "Synthetic demo dispute created.")
-    add_evidence("DSP-1042", "merchant", "invoice", "invoice-SS-8821.txt", "Order ID: SS-8821. Amount: $120.00. Wireless headphones.", {"order_id": "SS-8821", "amount": 120, "invoice_found": True})
+    add_evidence("DSP-1042", "merchant", "invoice", "invoice-SS-8821.txt", "Order ID: SS-8821. Amount: ₹120.00. Wireless headphones.", {"order_id": "SS-8821", "amount": 120, "invoice_found": True})
     add_evidence("DSP-1042", "carrier", "carrier_tracking", "tracking-ZX123.txt", "Tracking ZX123: Label created July 11. No carrier acceptance scan. No delivery event.", {"tracking_number": "ZX123", "carrier_status": "label_created", "delivery_proof": False})
     add_evidence("DSP-1042", "refund_ledger", "refund_record", "refund-ledger.txt", "No refund found for order SS-8821.", {"refund_found": False})
-    add_evidence("DSP-1043", "merchant", "message", "merchant-email.txt", "We have approved your refund of $89.50. It will appear shortly.", {"refund_promised": True, "amount": 89.5})
+    add_evidence("DSP-1043", "merchant", "message", "merchant-email.txt", "We have approved your refund of ₹89.50. It will appear shortly.", {"refund_promised": True, "amount": 89.5})
     add_evidence("DSP-1043", "refund_ledger", "refund_record", "refund-ledger.txt", "No refund record found for the original transaction.", {"refund_found": False})
     add_evidence("DSP-1044", "carrier", "carrier_tracking", "delivery-proof.txt", "Order HB-77 delivered in Dallas, TX. Recipient signature: J. Smith.", {"delivery_proof": True, "delivery_city": "Dallas", "recipient": "J. Smith", "address_match": False})
 

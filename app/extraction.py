@@ -51,7 +51,7 @@ def suggest_reason_code(description: str) -> dict:
 def local_extract(content: str) -> dict:
     """Small, deterministic fallback so the demo works without a network/API key."""
     lower = content.lower()
-    amount = re.search(r"\$\s?(\d+(?:\.\d{2})?)", content)
+    amount = re.search(r"(?:₹|\$)\s?(\d+(?:\.\d{2})?)", content)
     order = re.search(r"(?:order(?:\s+id)?|order #)[:\s]+([A-Z0-9-]+)", content, re.I)
     tracking = re.search(r"tracking(?:\s+(?:number|#))?[:\s]+([A-Z0-9-]+)", content, re.I)
     facts: dict = {"extraction_source": "local_fallback"}

@@ -91,7 +91,7 @@ class DisputeCase(BaseModel):
     card_member_name: str
     merchant_name: str
     amount: float
-    currency: str = "USD"
+    currency: str = "INR"
     transaction_date: str
     status: CaseStatus
     description: str

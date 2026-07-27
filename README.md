@@ -38,7 +38,7 @@ Dispute opened
 
 ### Example: goods not received
 
-Maya disputes a $120 SoundStore charge because her headphones never arrived.
+Maya disputes a ₹120 SoundStore charge because her headphones never arrived.
 
 1. The card member chooses a plain-language issue category or describes the dispute; ResolveLens recommends a supported reason code that is confirmed before case creation.
 2. The merchant supplies an invoice and carrier tracking record.
